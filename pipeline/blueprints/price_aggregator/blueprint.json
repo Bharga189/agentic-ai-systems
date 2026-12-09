@@ -1,0 +1,24 @@
+{
+  "name": "Price Aggregator",
+  "architecture_overview": "One stdlib HTTP service with four concerns: signed webhook intake (app/webhooks.py verifies HMAC-SHA256 over '<timestamp>.<body>' and rejects replays), a provider allowlist read from providers.json (app/providers.py; only enabled and connected apps are queried), a lock-guarded in-memory store for catalogues, sessions and orders (app/store.py), and a single-page storefront where one search fans out across every connected app and any offer is one click from an order (app/server.py, app/views.py). Prices only ever enter through the webhook endpoint; the service never calls a provider API.",
+  "mvp_scope": [
+    "Receive signed price snapshots from allowed apps over webhooks (no provider API polling)",
+    "Enforce a configured allowlist of instant-delivery apps and reject any other sender",
+    "Sign in, then connect the apps this user is allowed to search",
+    "Search one item across every connected app at once and list all offers on a single page, cheapest first",
+    "Place an order with the chosen app and track its status as that app pushes order events"
+  ],
+  "environment_variables_required": [
+    "HOST",
+    "PORT",
+    "PROVIDERS_CONFIG",
+    "ZIPDASH_WEBHOOK_SECRET",
+    "QUICKCART_WEBHOOK_SECRET"
+  ],
+  "commands": {
+    "install": "",
+    "build": "python -m compileall -q app",
+    "start": "python -m app.server --host {host} --port {port}",
+    "test": "python -m unittest discover -s tests -t . -v"
+  }
+}

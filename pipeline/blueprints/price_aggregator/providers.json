@@ -1,0 +1,26 @@
+{
+  "webhook_tolerance_seconds": 300,
+  "providers": [
+    {
+      "id": "zipdash",
+      "name": "ZipDash",
+      "enabled": true,
+      "webhook_secret": "dev-zipdash-secret",
+      "delivery_eta_minutes": 12
+    },
+    {
+      "id": "quickcart",
+      "name": "QuickCart",
+      "enabled": true,
+      "webhook_secret": "dev-quickcart-secret",
+      "delivery_eta_minutes": 18
+    },
+    {
+      "id": "freshnow",
+      "name": "FreshNow",
+      "enabled": false,
+      "webhook_secret": "dev-freshnow-secret",
+      "delivery_eta_minutes": 25
+    }
+  ]
+}

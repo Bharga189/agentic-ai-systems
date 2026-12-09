@@ -37,6 +37,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--max-attempts", type=int, help="retry cap per stage (default: MAX_ATTEMPTS or 3)")
     run.add_argument("--port", type=int, help="fixed port for a local deployment")
     run.add_argument("--test-command", help="override the QA command")
+    run.add_argument("--blueprint", help="offline scaffold name (see pipeline/blueprints/) instead of the demo template")
     run.add_argument("--interactive", action="store_true", help="pause for approval after analysis and before deploy")
     run.add_argument("--keep-server", action="store_true", help="leave the local deployment running when done")
     run.add_argument("--json", action="store_true", help="print the documented shared-state contract as JSON")
@@ -91,6 +92,7 @@ def main(argv: list[str] | None = None) -> int:
         max_attempts=args.max_attempts or settings.max_attempts,
         port=args.port,
         test_command=args.test_command,
+        blueprint=args.blueprint,
         auto_approve=not args.interactive,
         keep_server=args.keep_server,
     )

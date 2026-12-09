@@ -31,12 +31,14 @@ class PipelineOptions:
     auto_approve: bool = True
     keep_server: bool = False
     offline_scaffold: bool = False
+    blueprint: str | None = None
     max_latency_ms: int = 2000
     deploy_timeout: float = 20.0
 
     def agent_options(self) -> dict[str, Any]:
         return {
             "offline_scaffold": self.offline_scaffold,
+            "blueprint": self.blueprint,
             "deploy_mode": self.deploy_mode,
             "port": self.port,
             "test_command": self.test_command,

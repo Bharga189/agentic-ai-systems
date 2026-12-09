@@ -8,17 +8,51 @@ the model returns, path-sandboxed, and applies a bug-fix round on QA feedback.
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 from typing import Any
 
 from pipeline import prompts, templates
 from pipeline.agents.base import PipelineContext, python_command
-from pipeline.schemas import normalize_development, project_name
+from pipeline.schemas import SchemaError, normalize_development, project_name
 from pipeline.state import PipelineState
 from pipeline.tools import run_command
 
 TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "template_app"
+BLUEPRINT_DIR = Path(__file__).resolve().parent.parent / "blueprints"
+
+
+def _blueprint_metadata(scaffold: Path) -> dict[str, Any]:
+    """Optional metadata a blueprint ships so the plan and docs describe what it built."""
+    path = scaffold / "blueprint.json"
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise SchemaError(f"blueprint metadata {path} is unreadable: {exc}") from exc
+    if not isinstance(data, dict):
+        raise SchemaError(f"blueprint metadata {path} must be a JSON object")
+    return data
+
+
+def _scaffold_dir(ctx: PipelineContext) -> Path:
+    """Offline scaffold for this run: the generic demo template or a named blueprint."""
+    name = str(ctx.options.get("blueprint") or "").strip()
+    if not name:
+        return TEMPLATE_DIR
+    candidate = BLUEPRINT_DIR / name
+    if not (candidate / "app").is_dir():
+        available = (
+            sorted(item.name for item in BLUEPRINT_DIR.iterdir() if (item / "app").is_dir())
+            if BLUEPRINT_DIR.is_dir()
+            else []
+        )
+        raise SchemaError(
+            f"unknown blueprint {name!r}; available: {', '.join(available) or 'none'}"
+        )
+    return candidate
 
 DEFAULT_COMMANDS = {
     "install": "",
@@ -36,21 +70,32 @@ def run(state: PipelineState, ctx: PipelineContext) -> dict[str, Any]:
     ctx.log("development", f"round {round_number}: " + ("offline scaffold" if offline else "model-authored code"))
 
     if offline:
+        scaffold = _scaffold_dir(ctx)
+        metadata = _blueprint_metadata(scaffold)
+        ctx.log("development", f"scaffold: {scaffold.name}")
         slug = "".join(char.lower() if char.isalnum() else "-" for char in project).strip("-") or "app"
         files = ctx.workspace.copy_tree(
-            TEMPLATE_DIR,
+            scaffold,
             {"__PROJECT_NAME__": project, "__PROJECT_SLUG__": slug[:40]},
         )
         data: dict[str, Any] = {
-            "architecture_overview": (
+            "architecture_overview": metadata.get("architecture_overview")
+            or (
                 f"{project} is a single Python service (stdlib only). The HTTP layer serves an HTML index, "
                 "a JSON API, and a health endpoint; a lock-guarded in-process store stands in for the database."
             ),
             "files_created_or_modified": files,
-            "environment_variables_required": ["PORT", "HOST"],
-            "build_and_run_commands": dict(DEFAULT_COMMANDS),
+            "environment_variables_required": list(metadata.get("environment_variables_required") or ["PORT", "HOST"]),
+            "build_and_run_commands": {**DEFAULT_COMMANDS, **(metadata.get("commands") or {})},
         }
         warnings: list[str] = []
+        delivered_scope = [str(item).strip() for item in metadata.get("mvp_scope") or [] if str(item).strip()]
+        if delivered_scope:
+            # The offline scaffold *is* the implemented scope, so the plan and the
+            # generated docs must describe it rather than the generic template.
+            state.feasibility_report["mvp_scope"] = delivered_scope
+            state.record("development", "aligned MVP scope with the scaffolded blueprint")
+            ctx.log("development", f"blueprint scope: {len(delivered_scope)} features")
     else:
         reply = ctx.llm.complete_json(
             agent="development",
